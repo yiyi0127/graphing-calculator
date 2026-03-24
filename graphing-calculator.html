@@ -1,0 +1,2540 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>互動座標平面</title>
+  <style>
+    @import url(
+      'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@300;400;500&display=swap'
+    );
+
+    :root {
+      --bg:      #0d0f14;
+      --panel:   #13161e;
+      --border:  #1e2330;
+      --accent:  #5b8cff;
+      --accent2: #ff6b9d;
+      --accent3: #43e97b;
+      --text:    #e8ecf4;
+      --muted:   #6b7592;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Noto Sans TC', sans-serif;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ── Canvas (top 60%) ── */
+    .canvas-wrap {
+      flex: 0 0 60%;
+      position: relative;
+      overflow: hidden;
+      cursor: grab;
+      border-bottom: 2px solid var(--border);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .coord-display {
+      position: absolute;
+      bottom: 10px;
+      right: 14px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(13, 15, 20, .75);
+      padding: 3px 8px;
+      border-radius: 4px;
+      backdrop-filter: blur(4px);
+      pointer-events: none;
+    }
+
+    .zoom-btns {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .zoom-btn {
+      width: 28px;
+      height: 28px;
+      background: rgba(19, 22, 30, .85);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all .15s;
+    }
+
+    .zoom-btn:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    /* ── Bottom panel (40%) ── */
+    .bottom-panel {
+      flex: 0 0 40%;
+      background: var(--panel);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Mode tabs */
+    .mode-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .mode-tab {
+      flex: 1;
+      padding: 7px 4px;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 11px;
+      cursor: pointer;
+      font-family: 'Noto Sans TC', sans-serif;
+      transition: all .15s;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+    }
+
+    .mode-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    /* ── Equation mode ── */
+    #modeEq {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .eq-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+      flex-shrink: 0;
+    }
+
+    .eq-bar::-webkit-scrollbar { height: 3px; }
+    .eq-bar::-webkit-scrollbar-thumb { background: var(--border); }
+
+    .eq-chip {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 3px 8px 3px 7px;
+      flex-shrink: 0;
+      transition: border-color .2s;
+      min-width: 130px;
+      max-width: 240px;
+    }
+
+    .eq-chip.active-chip {
+      border-color: var(--accent);
+    }
+
+    .eq-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      margin-right: 5px;
+    }
+
+    .eq-display-wrap {
+      flex: 1;
+      position: relative;
+      min-width: 60px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+    }
+
+    .eq-chip-input {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: transparent;
+      caret-color: var(--accent);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      z-index: 2;
+      cursor: text;
+    }
+
+    .eq-pretty {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--text);
+      pointer-events: none;
+      z-index: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      line-height: 1.6;
+    }
+
+    .eq-pretty sup {
+      font-size: .65em;
+      vertical-align: super;
+      line-height: 0;
+    }
+
+    .eq-chip-del {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 11px;
+      padding: 0;
+      flex-shrink: 0;
+      margin-left: 5px;
+      transition: color .15s;
+    }
+
+    .eq-chip-del:hover { color: var(--accent2); }
+
+    .add-btn {
+      background: transparent;
+      border: 1px dashed var(--border);
+      border-radius: 20px;
+      color: var(--muted);
+      padding: 4px 10px;
+      font-size: 11px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all .15s;
+      font-family: 'Noto Sans TC', sans-serif;
+      white-space: nowrap;
+    }
+
+    .add-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .error-strip {
+      padding: 2px 12px;
+      font-size: 10px;
+      color: var(--accent2);
+      font-family: 'JetBrains Mono', monospace;
+      min-height: 15px;
+      flex-shrink: 0;
+    }
+
+    .sym-row {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+      border-top: 1px solid var(--border);
+    }
+
+    .symbol-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 7px 8px;
+      overflow: hidden;
+      border-right: 1px solid var(--border);
+    }
+
+    .sym-tabs {
+      display: flex;
+      gap: 3px;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+
+    .sym-tab {
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 10px;
+      cursor: pointer;
+      transition: all .15s;
+      font-family: 'Noto Sans TC', sans-serif;
+    }
+
+    .sym-tab.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .sym-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 3px;
+      overflow-y: auto;
+    }
+
+    .sym-grid::-webkit-scrollbar { width: 3px; }
+    .sym-grid::-webkit-scrollbar-thumb { background: var(--border); }
+
+    .sym-btn {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      color: var(--text);
+      font-size: 12px;
+      cursor: pointer;
+      padding: 5px 2px;
+      text-align: center;
+      transition: all .12s;
+      font-family: 'JetBrains Mono', monospace;
+      line-height: 1.4;
+    }
+
+    .sym-btn:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      transform: scale(1.08);
+    }
+
+    .range-panel {
+      width: 155px;
+      flex-shrink: 0;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      justify-content: center;
+    }
+
+    .range-title {
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .range-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .range-row label {
+      width: 13px;
+      font-family: 'JetBrains Mono', monospace;
+      font-style: italic;
+    }
+
+    .range-row span { color: var(--border); }
+
+    .range-input {
+      width: 44px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+      font-size: 11px;
+      padding: 2px 4px;
+      font-family: 'JetBrains Mono', monospace;
+      outline: none;
+      text-align: center;
+    }
+
+    .range-input:focus { border-color: var(--accent); }
+
+    .reset-btn {
+      padding: 5px;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 10px;
+      font-family: 'Noto Sans TC', sans-serif;
+      transition: all .15s;
+      text-align: center;
+    }
+
+    .reset-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* ── Geometric mode ── */
+    #modeGeo {
+      display: none;
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 12px;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    #modeGeo.show { display: flex; }
+
+    .geo-section-title {
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .geo-type-tabs {
+      display: flex;
+      gap: 5px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .geo-type-tab {
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 11px;
+      cursor: pointer;
+      transition: all .15s;
+      font-family: 'Noto Sans TC', sans-serif;
+    }
+
+    .geo-type-tab.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .geo-input-block {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .geo-method-tabs {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .geo-method-tab {
+      padding: 3px 9px;
+      border-radius: 5px;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 10px;
+      cursor: pointer;
+      transition: all .15s;
+      font-family: 'Noto Sans TC', sans-serif;
+    }
+
+    .geo-method-tab.active {
+      background: var(--accent2);
+      border-color: var(--accent2);
+      color: #fff;
+    }
+
+    .geo-fields {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: flex-end;
+    }
+
+    .geo-field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .geo-field label {
+      font-size: 10px;
+      color: var(--muted);
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .geo-field input {
+      width: 70px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      color: var(--text);
+      font-size: 12px;
+      padding: 4px 6px;
+      font-family: 'JetBrains Mono', monospace;
+      outline: none;
+      text-align: center;
+    }
+
+    .geo-field input:focus { border-color: var(--accent); }
+
+    .geo-draw-btn {
+      padding: 6px 16px;
+      background: var(--accent);
+      border: none;
+      border-radius: 6px;
+      color: #fff;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: 'Noto Sans TC', sans-serif;
+      transition: all .15s;
+      align-self: flex-end;
+    }
+
+    .geo-draw-btn:hover { background: #7aa3ff; }
+
+    .geo-result {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--accent3);
+      padding: 4px 0 0;
+      min-height: 16px;
+    }
+
+    .geo-result.err { color: var(--accent2); }
+
+    .geo-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-top: 4px;
+    }
+
+    .geo-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 11px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .geo-item-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .geo-item-eq {
+      flex: 1;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .geo-item-eq sup {
+      font-size: .65em;
+      vertical-align: super;
+    }
+
+    .geo-item-del {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 11px;
+      padding: 0;
+      transition: color .15s;
+    }
+
+    .geo-item-del:hover { color: var(--accent2); }
+
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    /* ── Point-fit mode ── */
+    #modePts {
+      display: none;
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 12px;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    #modePts.show { display: flex; }
+
+    .pts-fit-tabs {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      margin-bottom: 4px;
+    }
+
+    .pts-fit-tab {
+      padding: 3px 10px;
+      border-radius: 5px;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 10px;
+      cursor: pointer;
+      transition: all .15s;
+      font-family: 'Noto Sans TC', sans-serif;
+    }
+
+    .pts-fit-tab.active {
+      background: var(--accent3);
+      border-color: var(--accent3);
+      color: #000;
+    }
+
+    .pts-table {
+      border-collapse: collapse;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      width: 100%;
+    }
+
+    .pts-table th {
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: normal;
+      padding: 3px 6px;
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .pts-table td {
+      padding: 2px 4px;
+      text-align: center;
+    }
+
+    .pts-table input {
+      width: 64px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      padding: 3px 4px;
+      outline: none;
+      text-align: center;
+    }
+
+    .pts-table input:focus { border-color: var(--accent); }
+
+    .pts-table .del-row-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 12px;
+      padding: 0 3px;
+      transition: color .15s;
+    }
+
+    .pts-table .del-row-btn:hover { color: var(--accent2); }
+
+    .pts-btn-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .pts-add-row-btn {
+      padding: 4px 10px;
+      background: transparent;
+      border: 1px dashed var(--border);
+      border-radius: 6px;
+      color: var(--muted);
+      font-size: 11px;
+      cursor: pointer;
+      font-family: 'Noto Sans TC', sans-serif;
+      transition: all .15s;
+    }
+
+    .pts-add-row-btn:hover {
+      border-color: var(--accent3);
+      color: var(--accent3);
+    }
+
+    .pts-fit-btn {
+      padding: 5px 14px;
+      background: var(--accent3);
+      border: none;
+      border-radius: 6px;
+      color: #000;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: 'Noto Sans TC', sans-serif;
+      transition: all .15s;
+    }
+
+    .pts-fit-btn:hover { background: #5cf59e; }
+
+    .pts-result {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--accent3);
+      min-height: 16px;
+      line-height: 1.6;
+    }
+
+    .pts-result.err { color: var(--accent2); }
+
+    /* geo-to-eq copy button */
+    .geo-item-copy {
+      background: none;
+      border: none;
+      color: var(--accent);
+      cursor: pointer;
+      font-size: 10px;
+      padding: 0 3px;
+      transition: color .15s;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    .geo-item-copy:hover { color: #fff; }
+  </style>
+</head>
+<body>
+
+<!-- ── Canvas ── -->
+<div class="canvas-wrap" id="canvasWrap">
+  <canvas id="graphCanvas"></canvas>
+  <div class="coord-display" id="coordDisplay">x: —,  y: —</div>
+
+</div>
+
+<!-- ── Bottom ── -->
+<div class="bottom-panel">
+
+  <div class="mode-tabs">
+    <button class="mode-tab active" onclick="switchMode('eq',  this)">📐 方程式</button>
+    <button class="mode-tab"        onclick="switchMode('geo', this)">📍 幾何輸入</button>
+    <button class="mode-tab"        onclick="switchMode('pts', this)">✦ 點擬合</button>
+  </div>
+
+  <!-- Equation Mode -->
+  <div id="modeEq">
+    <div class="eq-bar" id="eqBar"></div>
+    <div class="error-strip" id="errorStrip"></div>
+    <div class="sym-row">
+      <div class="symbol-panel">
+        <div class="sym-tabs" id="symTabs"></div>
+        <div class="sym-grid"  id="symGrid"></div>
+      </div>
+      <div class="range-panel">
+        <div class="range-title">座標範圍</div>
+        <div class="range-row">
+          <label>x</label>
+          <input class="range-input" id="xMin" value="-10" onchange="updateRange()">
+          <span>~</span>
+          <input class="range-input" id="xMax" value="10"  onchange="updateRange()">
+        </div>
+        <div class="range-row">
+          <label>y</label>
+          <input class="range-input" id="yMin" value="-10" onchange="updateRange()">
+          <span>~</span>
+          <input class="range-input" id="yMax" value="10"  onchange="updateRange()">
+        </div>
+        <button class="reset-btn" onclick="resetView()">⟳ 重設視圖</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Geometric Mode -->
+  <div id="modeGeo">
+
+    <div>
+      <div class="geo-section-title">選擇曲線類型</div>
+      <div class="geo-type-tabs" id="geoTypeTabs">
+        <button class="geo-type-tab active" onclick="selectGeoType('parabola',  this)">拋物線</button>
+        <button class="geo-type-tab"        onclick="selectGeoType('ellipse',   this)">橢圓</button>
+        <button class="geo-type-tab"        onclick="selectGeoType('hyperbola', this)">雙曲線</button>
+        <button class="geo-type-tab"        onclick="selectGeoType('circle',    this)">圓</button>
+      </div>
+    </div>
+
+    <div class="geo-input-block">
+      <div>
+        <div class="geo-section-title" id="geoMethodLabel">輸入方式</div>
+        <div class="geo-method-tabs" id="geoMethodTabs"></div>
+      </div>
+      <div class="geo-fields" id="geoFields"></div>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+        <div class="geo-result" id="geoResult"></div>
+        <button class="geo-draw-btn" onclick="drawGeo()">繪製</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="geo-section-title">已繪製</div>
+      <div class="geo-list" id="geoList"></div>
+    </div>
+
+  </div>
+
+  <!-- Point-fit Mode -->
+  <div id="modePts">
+
+    <div>
+      <div class="geo-section-title">擬合曲線類型</div>
+      <div class="pts-fit-tabs" id="ptsFitTabs">
+        <button class="pts-fit-tab active" onclick="selectFitType('auto',    this)">自動偵測</button>
+        <button class="pts-fit-tab"        onclick="selectFitType('line',    this)">直線</button>
+        <button class="pts-fit-tab"        onclick="selectFitType('poly2',   this)">二次曲線</button>
+        <button class="pts-fit-tab"        onclick="selectFitType('poly3',   this)">三次多項式</button>
+        <button class="pts-fit-tab"        onclick="selectFitType('circle',  this)">圓</button>
+        <button class="pts-fit-tab"        onclick="selectFitType('conic',   this)">圓錐曲線</button>
+      </div>
+    </div>
+
+    <div class="geo-input-block">
+      <div style="overflow-x:auto;">
+        <table class="pts-table">
+          <thead>
+            <tr><th>#</th><th>x</th><th>y</th><th></th></tr>
+          </thead>
+          <tbody id="ptsTableBody"></tbody>
+        </table>
+      </div>
+      <div class="pts-btn-row">
+        <button class="pts-add-row-btn" onclick="addPtRow()">＋ 新增點</button>
+        <button class="pts-fit-btn"     onclick="runFit()">擬合並繪製</button>
+      </div>
+      <div class="pts-result" id="ptsResult"></div>
+    </div>
+
+    <div>
+      <div class="geo-section-title">已擬合</div>
+      <div class="geo-list" id="ptsList"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════════
+// State
+// ════════════════════════════════════════════════
+const COLORS = [
+  '#5b8cff', '#ff6b9d', '#43e97b', '#f9ca24',
+  '#a29bfe', '#fd79a8', '#00cec9', '#e17055'
+];
+
+let equations  = [];
+let eqCounter  = 0;
+let geoItems   = [];
+let geoCounter = 0;
+let fitItems   = [];
+let fitCounter = 0;
+let view       = { xMin: -10, xMax: 10, yMin: -10, yMax: 10 };
+
+let focusedInput = null;
+let activeEqId   = null;
+let isDragging   = false;
+let dragStart    = null;
+let viewStart    = null;
+let currentMode  = 'eq';
+let geoType      = 'parabola';
+let geoMethod    = 'vertex_focus';
+let fitType      = 'auto';
+
+
+// ════════════════════════════════════════════════
+// Mode switch
+// ════════════════════════════════════════════════
+function switchMode(m, btn) {
+  currentMode = m;
+  document.querySelectorAll('.mode-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('modeEq').style.display = (m === 'eq')  ? 'flex' : 'none';
+  document.getElementById('modeGeo').classList.toggle('show', m === 'geo');
+  document.getElementById('modePts').classList.toggle('show', m === 'pts');
+}
+
+
+// ════════════════════════════════════════════════
+// Pretty render  (^2 → <sup>2</sup>)
+// ════════════════════════════════════════════════
+function prettyHTML(raw) {
+  return raw
+    .replace(/\^(\((?:[^()]*|\((?:[^()]*)\))*\))/g, (_, e) => `<sup>${e}</sup>`)
+    .replace(/\^(-?\d+(\.\d+)?)/g,                  (_, e) => `<sup>${e}</sup>`)
+    .replace(/\^([a-zA-Z])/g,                        (_, e) => `<sup>${e}</sup>`);
+}
+
+
+// ════════════════════════════════════════════════
+// Symbol keyboard
+// ════════════════════════════════════════════════
+const symCategories = {
+  '基本': [
+    { d: 'x²', i: '^2'      },
+    { d: 'x³', i: '^3'      },
+    { d: 'xⁿ', i: '^'       },
+    { d: '√',  i: 'sqrt('   },
+    { d: '∛',  i: 'cbrt('   },
+    { d: 'π',  i: 'π'       },
+    { d: 'e',  i: 'e'       },
+    { d: '∞',  i: 'Infinity' },
+    { d: '|',  i: 'abs('    },
+    { d: '(',  i: '('       },
+    { d: ')',  i: ')'       },
+    { d: ',',  i: ','       },
+  ],
+  '三角': [
+    { d: 'sin',  i: 'sin('  },
+    { d: 'cos',  i: 'cos('  },
+    { d: 'tan',  i: 'tan('  },
+    { d: 'asin', i: 'asin(' },
+    { d: 'acos', i: 'acos(' },
+    { d: 'atan', i: 'atan(' },
+    { d: 'sinh', i: 'sinh(' },
+    { d: 'cosh', i: 'cosh(' },
+    { d: 'tanh', i: 'tanh(' },
+  ],
+  '對數': [
+    { d: 'log',  i: 'log('   },
+    { d: 'ln',   i: 'ln('    },
+    { d: 'log₂', i: 'log2('  },
+    { d: 'exp',  i: 'exp('   },
+    { d: '|x|',  i: 'abs('   },
+    { d: '⌈x⌉',  i: 'ceil('  },
+    { d: '⌊x⌋',  i: 'floor(' },
+    { d: 'sgn',  i: 'sign('  },
+  ],
+  '運算': [
+    { d: '+', i: '+' },
+    { d: '−', i: '-' },
+    { d: '×', i: '*' },
+    { d: '÷', i: '/' },
+    { d: '%', i: '%' },
+    { d: '±', i: '+' },
+    { d: '=', i: '=' },
+    { d: '≠', i: '!=' },
+  ],
+  '希臘': [
+    { d: 'α', i: 'a' },
+    { d: 'β', i: 'b' },
+    { d: 'γ', i: 'c' },
+    { d: 'δ', i: 'd' },
+    { d: 'θ', i: 't' },
+    { d: 'λ', i: 'l' },
+    { d: 'μ', i: 'm' },
+    { d: 'σ', i: 's' },
+    { d: 'φ', i: 'p' },
+    { d: 'ω', i: 'w' },
+  ],
+};
+
+let activeSymTab = '基本';
+
+function initSymbols() {
+  const tabs = document.getElementById('symTabs');
+  Object.keys(symCategories).forEach(cat => {
+    const btn = document.createElement('button');
+    btn.className = 'sym-tab' + (cat === activeSymTab ? ' active' : '');
+    btn.textContent = cat;
+    btn.onclick = () => {
+      activeSymTab = cat;
+      document.querySelectorAll('.sym-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderSymbols();
+    };
+    tabs.appendChild(btn);
+  });
+  renderSymbols();
+}
+
+function renderSymbols() {
+  const grid = document.getElementById('symGrid');
+  grid.innerHTML = '';
+  symCategories[activeSymTab].forEach(({ d, i }) => {
+    const btn = document.createElement('button');
+    btn.className = 'sym-btn';
+    if      (d === 'x²') btn.innerHTML = 'x<sup>2</sup>';
+    else if (d === 'x³') btn.innerHTML = 'x<sup>3</sup>';
+    else if (d === 'xⁿ') btn.innerHTML = 'x<sup>n</sup>';
+    else                 btn.textContent = d;
+    btn.onclick = () => insertSymbol(i);
+    grid.appendChild(btn);
+  });
+}
+
+function insertSymbol(ins) {
+  const el = focusedInput || (() => {
+    const all = document.querySelectorAll('.eq-chip-input');
+    return all.length ? all[all.length - 1] : null;
+  })();
+
+  if (!el) {
+    addEquation();
+    setTimeout(() => insertSymbol(ins), 80);
+    return;
+  }
+
+  const s  = el.selectionStart;
+  const e2 = el.selectionEnd;
+  el.value = el.value.slice(0, s) + ins + el.value.slice(e2);
+  el.selectionStart = el.selectionEnd = s + ins.length;
+  el.focus();
+
+  const id = +el.dataset.id;
+  const eq = equations.find(q => q.id === id);
+  if (eq) {
+    eq.expr = el.value;
+    updatePretty(id, el.value);
+    drawGraph();
+  }
+}
+
+function updatePretty(id, raw) {
+  const p = document.querySelector(`.eq-pretty[data-id="${id}"]`);
+  if (p) p.innerHTML = prettyHTML(raw) || '<span style="color:var(--muted)">y = …</span>';
+}
+
+
+// ════════════════════════════════════════════════
+// Equations
+// ════════════════════════════════════════════════
+function addEquation(val = '') {
+  const id    = eqCounter++;
+  const color = COLORS[(equations.length + geoItems.length) % COLORS.length];
+  equations.push({ id, expr: val, color, error: '' });
+  activeEqId = id;
+  renderEqBar();
+  setTimeout(() => {
+    const inp = document.querySelector(`.eq-chip-input[data-id="${id}"]`);
+    if (inp) { inp.focus(); focusedInput = inp; }
+  }, 30);
+  drawGraph();
+}
+
+function renderEqBar() {
+  const bar = document.getElementById('eqBar');
+  bar.innerHTML = '';
+
+  equations.forEach(eq => {
+    const chip = document.createElement('div');
+    chip.className = 'eq-chip' + (eq.id === activeEqId ? ' active-chip' : '');
+
+    const pc = eq.expr
+      ? prettyHTML(eq.expr)
+      : '<span style="color:var(--muted)">y = …</span>';
+
+    chip.innerHTML = `
+      <div class="eq-dot" style="background:${eq.color}"></div>
+      <div class="eq-display-wrap">
+        <input
+          class="eq-chip-input"
+          data-id="${eq.id}"
+          value="${eq.expr.replace(/"/g, '&quot;')}"
+          spellcheck="false"
+          autocomplete="off"
+        >
+        <div class="eq-pretty" data-id="${eq.id}">${pc}</div>
+      </div>
+      <button class="eq-chip-del" data-id="${eq.id}">✕</button>
+    `;
+    bar.appendChild(chip);
+  });
+
+  const addBtn = document.createElement('button');
+  addBtn.className   = 'add-btn';
+  addBtn.textContent = '＋ 新增';
+  addBtn.onclick     = () => addEquation();
+  bar.appendChild(addBtn);
+
+  document.querySelectorAll('.eq-chip-input').forEach(inp => {
+    inp.addEventListener('focus', e => {
+      focusedInput = e.target;
+      activeEqId   = +e.target.dataset.id;
+      document.querySelectorAll('.eq-chip').forEach(c => c.classList.remove('active-chip'));
+      e.target.closest('.eq-chip').classList.add('active-chip');
+    });
+    inp.addEventListener('input', e => {
+      const id = +e.target.dataset.id;
+      const eq = equations.find(q => q.id === id);
+      if (eq) {
+        eq.expr  = e.target.value;
+        eq.error = '';
+        updatePretty(id, eq.expr);
+        drawGraph();
+      }
+    });
+  });
+
+  document.querySelectorAll('.eq-chip-del').forEach(btn => {
+    btn.addEventListener('click', e => {
+      const id = +e.target.dataset.id;
+      equations = equations.filter(q => q.id !== id);
+      if (activeEqId === id) {
+        activeEqId = equations.length ? equations[equations.length - 1].id : null;
+      }
+      renderEqBar();
+      drawGraph();
+    });
+  });
+}
+
+
+// ════════════════════════════════════════════════
+// Math helpers
+// ════════════════════════════════════════════════
+function preprocess(s) {
+  return s
+    .replace(/π/g,                  'Math.PI')
+    .replace(/\be\b(?!\s*xp)/g,     'Math.E')
+    .replace(/\bsqrt\(/g,           'Math.sqrt(')
+    .replace(/\bcbrt\(/g,           'Math.cbrt(')
+    .replace(/\bsin\(/g,            'Math.sin(')
+    .replace(/\bcos\(/g,            'Math.cos(')
+    .replace(/\btan\(/g,            'Math.tan(')
+    .replace(/\basin\(/g,           'Math.asin(')
+    .replace(/\bacos\(/g,           'Math.acos(')
+    .replace(/\batan\(/g,           'Math.atan(')
+    .replace(/\bsinh\(/g,           'Math.sinh(')
+    .replace(/\bcosh\(/g,           'Math.cosh(')
+    .replace(/\btanh\(/g,           'Math.tanh(')
+    .replace(/\bln\(/g,             'Math.log(')
+    .replace(/\blog2\(/g,           'Math.log2(')
+    .replace(/\blog\(/g,            'Math.log10(')
+    .replace(/\bexp\(/g,            'Math.exp(')
+    .replace(/\babs\(/g,            'Math.abs(')
+    .replace(/\bceil\(/g,           'Math.ceil(')
+    .replace(/\bfloor\(/g,          'Math.floor(')
+    .replace(/\bround\(/g,          'Math.round(')
+    .replace(/\bsign\(/g,           'Math.sign(')
+    .replace(/\bmax\(/g,            'Math.max(')
+    .replace(/\bmin\(/g,            'Math.min(')
+    .replace(/\^/g,                 '**')
+    .replace(/(\d)(x|y)/g,          '$1*$2')
+    .replace(/(\d)\(/g,             '$1*(')
+    .replace(/\)(x|y|\d)/g,         ')*$1');
+}
+
+function isImplicit(raw) {
+  return /=/.test(raw);
+}
+
+function buildExplicitFn(raw) {
+  let s = raw.trim().replace(/^(y\s*=|f\s*\(\s*x\s*\)\s*=)/i, '').trim();
+  s = preprocess(s);
+  const fn = new Function('x', `"use strict"; try { return (${s}); } catch(e) { return NaN; }`);
+  fn(0);
+  return fn;
+}
+
+function buildImplicitFn(raw) {
+  const ei = raw.indexOf('=');
+  const lp = preprocess(raw.slice(0, ei).trim());
+  const rp = preprocess(raw.slice(ei + 1).trim());
+  const fn = new Function('x', 'y',
+    `"use strict"; try { return (${lp}) - (${rp}); } catch(e) { return NaN; }`
+  );
+  fn(0, 0);
+  return fn;
+}
+
+
+// ════════════════════════════════════════════════
+// Geometric conic engine
+// ════════════════════════════════════════════════
+function fmt(n) {
+  const r = +n.toFixed(4);
+  if (r === 0) return '';
+  return r > 0 ? ` + ${r}` : ` − ${Math.abs(r)}`;
+}
+
+function fmt4(n) {
+  return +n.toFixed(4);
+}
+
+const geoConfig = {
+
+  // ── Parabola ──────────────────────────────────
+  parabola: {
+    methods: {
+
+      vertex_focus: {
+        label: '頂點＋焦點',
+        fields: [
+          { key: 'vx', label: '頂點 x' },
+          { key: 'vy', label: '頂點 y' },
+          { key: 'fx', label: '焦點 x' },
+          { key: 'fy', label: '焦點 y' },
+        ],
+        solve(v) {
+          const { vx, vy, fx, fy } = v;
+          const dx = fx - vx;
+          const dy = fy - vy;
+
+          if (Math.abs(dx) < 1e-9) {
+            // vertical axis
+            const p   = dy;
+            const eq  = `(x-(${vx}))^2=4*(${p})*(y-(${vy}))`;
+            const latex = `(x${fmt(-vx)})² = ${fmt4(4 * p)}(y${fmt(-vy)})`;
+            return { eq, latex };
+          } else {
+            // horizontal axis
+            const p   = dx;
+            const eq  = `(y-(${vy}))^2=4*(${p})*(x-(${vx}))`;
+            const latex = `(y${fmt(-vy)})² = ${fmt4(4 * p)}(x${fmt(-vx)})`;
+            return { eq, latex };
+          }
+        }
+      },
+
+      vertex_latus: {
+        label: '頂點＋正焦弦兩端',
+        fields: [
+          { key: 'vx',  label: '頂點 x'  },
+          { key: 'vy',  label: '頂點 y'  },
+          { key: 'l1x', label: '端點1 x' },
+          { key: 'l1y', label: '端點1 y' },
+          { key: 'l2x', label: '端點2 x' },
+          { key: 'l2y', label: '端點2 y' },
+        ],
+        solve(v) {
+          const { vx, vy, l1x, l1y, l2x, l2y } = v;
+          // midpoint of latus rectum = focus
+          const fx = (l1x + l2x) / 2;
+          const fy = (l1y + l2y) / 2;
+          return geoConfig.parabola.methods.vertex_focus.solve({ vx, vy, fx, fy });
+        }
+      },
+
+      focus_latus: {
+        label: '焦點＋正焦弦兩端',
+        fields: [
+          { key: 'fx',  label: '焦點 x'  },
+          { key: 'fy',  label: '焦點 y'  },
+          { key: 'l1x', label: '端點1 x' },
+          { key: 'l1y', label: '端點1 y' },
+          { key: 'l2x', label: '端點2 x' },
+          { key: 'l2y', label: '端點2 y' },
+        ],
+        solve(v) {
+          const { fx, fy, l1x, l1y, l2x, l2y } = v;
+          const latusLen = Math.sqrt((l2x - l1x) ** 2 + (l2y - l1y) ** 2);
+          const p        = latusLen / 4;
+          const ldy      = l2y - l1y;
+
+          if (Math.abs(ldy) < 1e-9) {
+            // vertical axis
+            const vx    = fx;
+            const vy    = fy - p;
+            const eq    = `(x-(${vx}))^2=4*(${p})*(y-(${vy}))`;
+            const latex = `(x${fmt(-vx)})² = ${fmt4(4 * p)}(y${fmt(-vy)})`;
+            return { eq, latex };
+          } else {
+            // horizontal axis
+            const vx    = fx - p;
+            const vy    = fy;
+            const eq    = `(y-(${vy}))^2=4*(${p})*(x-(${vx}))`;
+            const latex = `(y${fmt(-vy)})² = ${fmt4(4 * p)}(x${fmt(-vx)})`;
+            return { eq, latex };
+          }
+        }
+      }
+
+    }
+  },
+
+  // ── Ellipse ───────────────────────────────────
+  ellipse: {
+    methods: {
+
+      center_foci: {
+        label: '中心＋兩焦點＋頂點',
+        fields: [
+          { key: 'cx',  label: '中心 x'  },
+          { key: 'cy',  label: '中心 y'  },
+          { key: 'f1x', label: '焦點1 x' },
+          { key: 'f1y', label: '焦點1 y' },
+          { key: 'ax',  label: '頂點 x'  },
+          { key: 'ay',  label: '頂點 y'  },
+        ],
+        solve(v) {
+          const { cx, cy, f1x, f1y, ax, ay } = v;
+          const c   = Math.sqrt((f1x - cx) ** 2 + (f1y - cy) ** 2);
+          const a   = Math.sqrt((ax  - cx) ** 2 + (ay  - cy) ** 2);
+          if (a <= c) throw new Error('頂點距離需大於焦點距離');
+          const b   = Math.sqrt(a * a - c * c);
+          const fdy = f1y - cy;
+
+          if (Math.abs(fdy) < 1e-9) {
+            // horizontal major axis
+            const eq    = `(x-(${cx}))^2/(${a*a})+(y-(${cy}))^2/(${b*b})=1`;
+            const latex = `(x${fmt(-cx)})²/${fmt4(a*a)} + (y${fmt(-cy)})²/${fmt4(b*b)} = 1`;
+            return { eq, latex };
+          } else {
+            const eq    = `(x-(${cx}))^2/(${b*b})+(y-(${cy}))^2/(${a*a})=1`;
+            const latex = `(x${fmt(-cx)})²/${fmt4(b*b)} + (y${fmt(-cy)})²/${fmt4(a*a)} = 1`;
+            return { eq, latex };
+          }
+        }
+      },
+
+      foci_vertex: {
+        label: '兩焦點＋一頂點',
+        fields: [
+          { key: 'f1x', label: '焦點1 x' },
+          { key: 'f1y', label: '焦點1 y' },
+          { key: 'f2x', label: '焦點2 x' },
+          { key: 'f2y', label: '焦點2 y' },
+          { key: 'ax',  label: '頂點 x'  },
+          { key: 'ay',  label: '頂點 y'  },
+        ],
+        solve(v) {
+          const { f1x, f1y, f2x, f2y, ax, ay } = v;
+          const cx   = (f1x + f2x) / 2;
+          const cy   = (f1y + f2y) / 2;
+          const c    = Math.sqrt((f2x - f1x) ** 2 + (f2y - f1y) ** 2) / 2;
+          const twoA = Math.sqrt((ax - f1x) ** 2 + (ay - f1y) ** 2)
+                     + Math.sqrt((ax - f2x) ** 2 + (ay - f2y) ** 2);
+          const a    = twoA / 2;
+          if (a <= c) throw new Error('頂點需在橢圓上');
+          const b    = Math.sqrt(a * a - c * c);
+          const fdy  = f2y - f1y;
+
+          if (Math.abs(fdy) < 1e-9) {
+            const eq    = `(x-(${cx}))^2/(${a*a})+(y-(${cy}))^2/(${b*b})=1`;
+            const latex = `(x${fmt(-cx)})²/${fmt4(a*a)} + (y${fmt(-cy)})²/${fmt4(b*b)} = 1`;
+            return { eq, latex };
+          } else {
+            const eq    = `(x-(${cx}))^2/(${b*b})+(y-(${cy}))^2/(${a*a})=1`;
+            const latex = `(x${fmt(-cx)})²/${fmt4(b*b)} + (y${fmt(-cy)})²/${fmt4(a*a)} = 1`;
+            return { eq, latex };
+          }
+        }
+      },
+
+      foci_latus: {
+        label: '兩焦點＋正焦弦端點',
+        fields: [
+          { key: 'f1x', label: '焦點1 x'  },
+          { key: 'f1y', label: '焦點1 y'  },
+          { key: 'f2x', label: '焦點2 x'  },
+          { key: 'f2y', label: '焦點2 y'  },
+          { key: 'lx',  label: '弦端點 x' },
+          { key: 'ly',  label: '弦端點 y' },
+        ],
+        solve(v) {
+          const { f1x, f1y, f2x, f2y, lx, ly } = v;
+          const cx        = (f1x + f2x) / 2;
+          const cy        = (f1y + f2y) / 2;
+          const c         = Math.sqrt((f2x - f1x) ** 2 + (f2y - f1y) ** 2) / 2;
+          const halfLatus = Math.sqrt((lx - f1x) ** 2 + (ly - f1y) ** 2);
+          // b² = halfLatus·a,  b² = a²−c²  =>  a²−halfLatus·a−c² = 0
+          const a  = (halfLatus + Math.sqrt(halfLatus * halfLatus + 4 * c * c)) / 2;
+          const b2 = a * a - c * c;
+          const fdy = f2y - f1y;
+
+          if (Math.abs(fdy) < 1e-9) {
+            const eq    = `(x-(${cx}))^2/(${a*a})+(y-(${cy}))^2/(${b2})=1`;
+            const latex = `(x${fmt(-cx)})²/${fmt4(a*a)} + (y${fmt(-cy)})²/${fmt4(b2)} = 1`;
+            return { eq, latex };
+          } else {
+            const eq    = `(x-(${cx}))^2/(${b2})+(y-(${cy}))^2/(${a*a})=1`;
+            const latex = `(x${fmt(-cx)})²/${fmt4(b2)} + (y${fmt(-cy)})²/${fmt4(a*a)} = 1`;
+            return { eq, latex };
+          }
+        }
+      }
+
+    }
+  },
+
+  // ── Hyperbola ─────────────────────────────────
+  hyperbola: {
+    methods: {
+
+      center_foci_vertex: {
+        label: '中心＋焦點＋頂點',
+        fields: [
+          { key: 'cx', label: '中心 x' },
+          { key: 'cy', label: '中心 y' },
+          { key: 'fx', label: '焦點 x' },
+          { key: 'fy', label: '焦點 y' },
+          { key: 'ax', label: '頂點 x' },
+          { key: 'ay', label: '頂點 y' },
+        ],
+        solve(v) {
+          const { cx, cy, fx, fy, ax, ay } = v;
+          const c   = Math.sqrt((fx - cx) ** 2 + (fy - cy) ** 2);
+          const a   = Math.sqrt((ax - cx) ** 2 + (ay - cy) ** 2);
+          if (c <= a) throw new Error('焦點需比頂點更遠');
+          const b   = Math.sqrt(c * c - a * a);
+          const fdy = fy - cy;
+
+          if (Math.abs(fdy) < 1e-9) {
+            const eq    = `(x-(${cx}))^2/(${a*a})-(y-(${cy}))^2/(${b*b})=1`;
+            const latex = `(x${fmt(-cx)})²/${fmt4(a*a)} − (y${fmt(-cy)})²/${fmt4(b*b)} = 1`;
+            return { eq, latex };
+          } else {
+            const eq    = `(y-(${cy}))^2/(${a*a})-(x-(${cx}))^2/(${b*b})=1`;
+            const latex = `(y${fmt(-cy)})²/${fmt4(a*a)} − (x${fmt(-cx)})²/${fmt4(b*b)} = 1`;
+            return { eq, latex };
+          }
+        }
+      },
+
+      foci_vertex: {
+        label: '兩焦點＋頂點',
+        fields: [
+          { key: 'f1x', label: '焦點1 x' },
+          { key: 'f1y', label: '焦點1 y' },
+          { key: 'f2x', label: '焦點2 x' },
+          { key: 'f2y', label: '焦點2 y' },
+          { key: 'ax',  label: '頂點 x'  },
+          { key: 'ay',  label: '頂點 y'  },
+        ],
+        solve(v) {
+          const { f1x, f1y, f2x, f2y, ax, ay } = v;
+          const cx  = (f1x + f2x) / 2;
+          const cy  = (f1y + f2y) / 2;
+          const c   = Math.sqrt((f2x - f1x) ** 2 + (f2y - f1y) ** 2) / 2;
+          const a   = Math.sqrt((ax  - cx)  ** 2 + (ay  - cy)  ** 2);
+          if (c <= a) throw new Error('焦點需比頂點更遠');
+          const b   = Math.sqrt(c * c - a * a);
+          const fdy = f2y - f1y;
+
+          if (Math.abs(fdy) < 1e-9) {
+            const eq    = `(x-(${cx}))^2/(${a*a})-(y-(${cy}))^2/(${b*b})=1`;
+            const latex = `(x${fmt(-cx)})²/${fmt4(a*a)} − (y${fmt(-cy)})²/${fmt4(b*b)} = 1`;
+            return { eq, latex };
+          } else {
+            const eq    = `(y-(${cy}))^2/(${a*a})-(x-(${cx}))^2/(${b*b})=1`;
+            const latex = `(y${fmt(-cy)})²/${fmt4(a*a)} − (x${fmt(-cx)})²/${fmt4(b*b)} = 1`;
+            return { eq, latex };
+          }
+        }
+      },
+
+      foci_latus: {
+        label: '兩焦點＋正焦弦端點',
+        fields: [
+          { key: 'f1x', label: '焦點1 x'  },
+          { key: 'f1y', label: '焦點1 y'  },
+          { key: 'f2x', label: '焦點2 x'  },
+          { key: 'f2y', label: '焦點2 y'  },
+          { key: 'lx',  label: '弦端點 x' },
+          { key: 'ly',  label: '弦端點 y' },
+        ],
+        solve(v) {
+          const { f1x, f1y, f2x, f2y, lx, ly } = v;
+          const cx        = (f1x + f2x) / 2;
+          const cy        = (f1y + f2y) / 2;
+          const c         = Math.sqrt((f2x - f1x) ** 2 + (f2y - f1y) ** 2) / 2;
+          const halfLatus = Math.sqrt((lx - f1x) ** 2 + (ly - f1y) ** 2);
+          // b² = c²−a²,  b² = halfLatus·a  =>  a² + halfLatus·a − c² = 0
+          const a  = (-halfLatus + Math.sqrt(halfLatus * halfLatus + 4 * c * c)) / 2;
+          const b2 = c * c - a * a;
+          const fdy = f2y - f1y;
+
+          if (Math.abs(fdy) < 1e-9) {
+            const eq    = `(x-(${cx}))^2/(${a*a})-(y-(${cy}))^2/(${b2})=1`;
+            const latex = `(x${fmt(-cx)})²/${fmt4(a*a)} − (y${fmt(-cy)})²/${fmt4(b2)} = 1`;
+            return { eq, latex };
+          } else {
+            const eq    = `(y-(${cy}))^2/(${a*a})-(x-(${cx}))^2/(${b2})=1`;
+            const latex = `(y${fmt(-cy)})²/${fmt4(a*a)} − (x${fmt(-cx)})²/${fmt4(b2)} = 1`;
+            return { eq, latex };
+          }
+        }
+      }
+
+    }
+  },
+
+  // ── Circle ────────────────────────────────────
+  circle: {
+    methods: {
+
+      center_radius: {
+        label: '圓心＋半徑',
+        fields: [
+          { key: 'cx', label: '圓心 x' },
+          { key: 'cy', label: '圓心 y' },
+          { key: 'r',  label: '半徑 r' },
+        ],
+        solve(v) {
+          const { cx, cy, r } = v;
+          const eq    = `(x-(${cx}))^2+(y-(${cy}))^2=${r * r}`;
+          const latex = `(x${fmt(-cx)})² + (y${fmt(-cy)})² = ${fmt4(r * r)}`;
+          return { eq, latex };
+        }
+      },
+
+      center_point: {
+        label: '圓心＋圓上一點',
+        fields: [
+          { key: 'cx', label: '圓心 x'  },
+          { key: 'cy', label: '圓心 y'  },
+          { key: 'px', label: '圓上點 x' },
+          { key: 'py', label: '圓上點 y' },
+        ],
+        solve(v) {
+          const { cx, cy, px, py } = v;
+          const r2    = (px - cx) ** 2 + (py - cy) ** 2;
+          const eq    = `(x-(${cx}))^2+(y-(${cy}))^2=${r2}`;
+          const latex = `(x${fmt(-cx)})² + (y${fmt(-cy)})² = ${fmt4(r2)}`;
+          return { eq, latex };
+        }
+      },
+
+      diameter: {
+        label: '直徑兩端點',
+        fields: [
+          { key: 'x1', label: '端點1 x' },
+          { key: 'y1', label: '端點1 y' },
+          { key: 'x2', label: '端點2 x' },
+          { key: 'y2', label: '端點2 y' },
+        ],
+        solve(v) {
+          const { x1, y1, x2, y2 } = v;
+          const cx    = (x1 + x2) / 2;
+          const cy    = (y1 + y2) / 2;
+          const r2    = ((x2 - x1) ** 2 + (y2 - y1) ** 2) / 4;
+          const eq    = `(x-(${cx}))^2+(y-(${cy}))^2=${r2}`;
+          const latex = `(x${fmt(-cx)})² + (y${fmt(-cy)})² = ${fmt4(r2)}`;
+          return { eq, latex };
+        }
+      }
+
+    }
+  }
+
+};
+
+
+// ════════════════════════════════════════════════
+// Geo UI
+// ════════════════════════════════════════════════
+function selectGeoType(type, btn) {
+  geoType = type;
+  document.querySelectorAll('.geo-type-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  geoMethod = Object.keys(geoConfig[type].methods)[0];
+  renderGeoMethods();
+  renderGeoFields();
+}
+
+function renderGeoMethods() {
+  const tabs = document.getElementById('geoMethodTabs');
+  tabs.innerHTML = '';
+  Object.entries(geoConfig[geoType].methods).forEach(([key, m]) => {
+    const btn = document.createElement('button');
+    btn.className   = 'geo-method-tab' + (key === geoMethod ? ' active' : '');
+    btn.textContent = m.label;
+    btn.onclick = () => {
+      geoMethod = key;
+      document.querySelectorAll('.geo-method-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderGeoFields();
+    };
+    tabs.appendChild(btn);
+  });
+}
+
+function renderGeoFields() {
+  const fields = geoConfig[geoType].methods[geoMethod].fields;
+  const div    = document.getElementById('geoFields');
+  div.innerHTML = '';
+  fields.forEach(f => {
+    const wrap = document.createElement('div');
+    wrap.className = 'geo-field';
+    wrap.innerHTML = `
+      <label>${f.label}</label>
+      <input type="number" step="any" id="gf_${f.key}" placeholder="0">
+    `;
+    div.appendChild(wrap);
+  });
+  document.getElementById('geoResult').textContent = '';
+}
+
+function getGeoValues() {
+  const fields = geoConfig[geoType].methods[geoMethod].fields;
+  const v = {};
+  for (const f of fields) {
+    const el  = document.getElementById(`gf_${f.key}`);
+    const val = parseFloat(el.value);
+    if (isNaN(val)) throw new Error(`請填入「${f.label}」`);
+    v[f.key] = val;
+  }
+  return v;
+}
+
+function drawGeo() {
+  const res = document.getElementById('geoResult');
+  try {
+    const v            = getGeoValues();
+    const { eq, latex } = geoConfig[geoType].methods[geoMethod].solve(v);
+    res.className = 'geo-result';
+    res.innerHTML = prettyHTML(latex);
+
+    const id    = geoCounter++;
+    const color = COLORS[(equations.length + geoItems.length) % COLORS.length];
+    geoItems.push({ id, eq, latex, color, type: geoType });
+    renderGeoList();
+    drawGraph();
+  } catch (e) {
+    res.className   = 'geo-result err';
+    res.textContent = '⚠ ' + e.message;
+  }
+}
+
+function renderGeoList() {
+  const list = document.getElementById('geoList');
+  list.innerHTML = '';
+
+  if (geoItems.length === 0) {
+    list.innerHTML = '<div style="font-size:11px; color:var(--muted); padding:4px 0">尚未繪製任何曲線</div>';
+    return;
+  }
+
+  geoItems.forEach(item => {
+    const div = document.createElement('div');
+    div.className = 'geo-item';
+    div.innerHTML = `
+      <div class="geo-item-dot" style="background:${item.color}"></div>
+      <div class="geo-item-eq">${prettyHTML(item.latex)}</div>
+      <button class="geo-item-copy" data-eq="${item.eq.replace(/"/g,'&quot;')}" title="複製到方程式欄">→eq</button>
+      <button class="geo-item-del"  data-id="${item.id}">✕</button>
+    `;
+    list.appendChild(div);
+  });
+
+  document.querySelectorAll('.geo-item-copy').forEach(btn => {
+    btn.addEventListener('click', e => {
+      const eq = e.target.dataset.eq;
+      addEquation(eq);
+      switchMode('eq', document.querySelector('.mode-tab'));
+    });
+  });
+
+  document.querySelectorAll('.geo-item-del').forEach(btn => {
+    btn.addEventListener('click', e => {
+      const id = +e.target.dataset.id;
+      geoItems = geoItems.filter(g => g.id !== id);
+      renderGeoList();
+      drawGraph();
+    });
+  });
+}
+
+
+// ════════════════════════════════════════════════
+// Canvas
+// ════════════════════════════════════════════════
+const canvas = document.getElementById('graphCanvas');
+const ctx    = canvas.getContext('2d');
+
+function resize() {
+  const wrap        = document.getElementById('canvasWrap');
+  canvas.width      = wrap.clientWidth  * devicePixelRatio;
+  canvas.height     = wrap.clientHeight * devicePixelRatio;
+  canvas.style.width  = wrap.clientWidth  + 'px';
+  canvas.style.height = wrap.clientHeight + 'px';
+  drawGraph();
+}
+
+function toCanvas(x, y) {
+  const W = canvas.width;
+  const H = canvas.height;
+  return [
+    (x - view.xMin) / (view.xMax - view.xMin) * W,
+    H - (y - view.yMin) / (view.yMax - view.yMin) * H
+  ];
+}
+
+function toWorld(cx, cy) {
+  const W = canvas.width;
+  const H = canvas.height;
+  return [
+    view.xMin + cx / W * (view.xMax - view.xMin),
+    view.yMin + (H - cy) / H * (view.yMax - view.yMin)
+  ];
+}
+
+function niceStep(r) {
+  const p = Math.pow(10, Math.floor(Math.log10(r / 10)));
+  const f = (r / 10) / p;
+  return f < 1.5 ? p : f < 3.5 ? 2 * p : f < 7.5 ? 5 * p : 10 * p;
+}
+
+function drawGraph() {
+  const W = canvas.width;
+  const H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#0d0f14';
+  ctx.fillRect(0, 0, W, H);
+  drawGrid(W, H);
+  drawAxes(W, H);
+  drawOriginHandle();
+
+  const errs = [];
+  equations.forEach(eq => {
+    eq.error = '';
+    if (!eq.expr.trim()) return;
+    try {
+      if (isImplicit(eq.expr)) {
+        const fn = buildImplicitFn(eq.expr);
+        if (fn) drawImplicit(fn, eq.color);
+      } else {
+        const fn = buildExplicitFn(eq.expr);
+        if (fn) drawExplicit(fn, eq.color);
+      }
+    } catch (e) {
+      eq.error = '語法錯誤';
+      errs.push(eq.expr + ' → 語法錯誤');
+    }
+  });
+
+  document.getElementById('errorStrip').textContent = errs.join('  |  ');
+
+  geoItems.forEach(item => {
+    try {
+      const fn = buildImplicitFn(item.eq);
+      if (fn) drawImplicit(fn, item.color);
+    } catch (e) { /* silent */ }
+  });
+
+  fitItems.forEach(item => {
+    try {
+      if (item.implicit) {
+        const fn = buildImplicitFn(item.eq);
+        if (fn) drawImplicit(fn, item.color);
+      } else {
+        const fn = buildExplicitFn(item.eq);
+        if (fn) drawExplicit(fn, item.color);
+      }
+    } catch (e) { /* silent */ }
+  });
+
+  // draw point-fit dots
+  drawFitPoints();
+}
+
+function drawGrid(W, H) {
+  const sx = niceStep(view.xMax - view.xMin);
+  const sy = niceStep(view.yMax - view.yMin);
+  ctx.strokeStyle = '#1a1e2a';
+  ctx.lineWidth   = 1;
+
+  for (let x = Math.ceil(view.xMin / sx) * sx; x <= view.xMax + sx * .01; x += sx) {
+    const [cx] = toCanvas(x, 0);
+    ctx.beginPath();
+    ctx.moveTo(cx, 0);
+    ctx.lineTo(cx, H);
+    ctx.stroke();
+  }
+  for (let y = Math.ceil(view.yMin / sy) * sy; y <= view.yMax + sy * .01; y += sy) {
+    const [, cy] = toCanvas(0, y);
+    ctx.beginPath();
+    ctx.moveTo(0, cy);
+    ctx.lineTo(W, cy);
+    ctx.stroke();
+  }
+}
+
+function drawAxes(W, H) {
+  const dpr = devicePixelRatio;
+  const sx  = niceStep(view.xMax - view.xMin);
+  const sy  = niceStep(view.yMax - view.yMin);
+  const [axX0, axY0] = toCanvas(0, 0);
+  const axY = Math.max(0, Math.min(H, axY0));
+  const axX = Math.max(0, Math.min(W, axX0));
+
+  ctx.strokeStyle = '#2a3050';
+  ctx.lineWidth   = 1.5;
+  ctx.beginPath(); ctx.moveTo(0,   axY); ctx.lineTo(W, axY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(axX, 0  ); ctx.lineTo(axX, H); ctx.stroke();
+
+  ctx.fillStyle = '#3a4570';
+  ctx.font      = `${10 * dpr}px JetBrains Mono, monospace`;
+
+  const lY = Math.min(Math.max(axY + 13 * dpr, 13 * dpr), H - 4 * dpr);
+  const lX = Math.min(Math.max(axX -  7 * dpr,  7 * dpr), W - 25 * dpr);
+
+  ctx.textAlign = 'center';
+  for (let x = Math.ceil(view.xMin / sx) * sx; x <= view.xMax + sx * .01; x += sx) {
+    if (Math.abs(x) < sx * .01) continue;
+    const [cx] = toCanvas(x, 0);
+    ctx.fillText(+x.toPrecision(5), cx, lY);
+    ctx.strokeStyle = '#2a3050';
+    ctx.lineWidth   = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx, axY - 3 * dpr);
+    ctx.lineTo(cx, axY + 3 * dpr);
+    ctx.stroke();
+  }
+
+  ctx.textAlign = 'right';
+  for (let y = Math.ceil(view.yMin / sy) * sy; y <= view.yMax + sy * .01; y += sy) {
+    if (Math.abs(y) < sy * .01) continue;
+    const [, cy] = toCanvas(0, y);
+    ctx.fillText(+y.toPrecision(5), lX, cy + 4 * dpr);
+    ctx.strokeStyle = '#2a3050';
+    ctx.lineWidth   = 1;
+    ctx.beginPath();
+    ctx.moveTo(axX - 3 * dpr, cy);
+    ctx.lineTo(axX + 3 * dpr, cy);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#3a4570';
+  ctx.textAlign = 'right';
+  ctx.fillText('0', lX, lY);
+
+  const s = 5 * dpr;
+  ctx.fillStyle = '#3a4570';
+  [[W - 1, axY, 'r'], [axX, 1, 'u']].forEach(([x, y, d]) => {
+    ctx.beginPath();
+    if (d === 'r') {
+      ctx.moveTo(x,     y      );
+      ctx.lineTo(x - s, y - s * .6);
+      ctx.lineTo(x - s, y + s * .6);
+    } else {
+      ctx.moveTo(x,         y    );
+      ctx.lineTo(x - s * .6, y + s);
+      ctx.lineTo(x + s * .6, y + s);
+    }
+    ctx.closePath();
+    ctx.fill();
+  });
+
+  ctx.fillStyle = '#5b6a9a';
+  ctx.font      = `italic ${12 * dpr}px JetBrains Mono, monospace`;
+  ctx.textAlign = 'left';
+  ctx.fillText('x', W - 12 * dpr, axY - 6 * dpr);
+  ctx.textAlign = 'center';
+  ctx.fillText('y', axX + 8 * dpr, 12 * dpr);
+}
+
+function drawExplicit(fn, color) {
+  const W     = canvas.width;
+  const steps = W * 2;
+  const dx    = (view.xMax - view.xMin) / steps;
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth   = 2 * devicePixelRatio;
+  ctx.lineJoin    = 'round';
+  ctx.beginPath();
+
+  let pen = false;
+  let py  = null;
+
+  for (let i = 0; i <= steps; i++) {
+    const x = view.xMin + i * dx;
+    const y = fn(x);
+    if (!isFinite(y) || isNaN(y)) { pen = false; py = null; continue; }
+    if (py !== null && Math.abs(y - py) > (view.yMax - view.yMin) * 3) pen = false;
+    py = y;
+    const [cx, cy] = toCanvas(x, y);
+    if (!pen) { ctx.moveTo(cx, cy); pen = true; }
+    else        ctx.lineTo(cx, cy);
+  }
+  ctx.stroke();
+}
+
+function drawImplicit(fn, color) {
+  const W        = canvas.width;
+  const H        = canvas.height;
+  const cellSize = 2;
+  const cols     = Math.ceil(W / cellSize);
+  const rows     = Math.ceil(H / cellSize);
+  const vals     = new Float32Array((cols + 1) * (rows + 1));
+
+  for (let r = 0; r <= rows; r++) {
+    for (let c = 0; c <= cols; c++) {
+      const [wx, wy] = toWorld(c * cellSize, r * cellSize);
+      const v = fn(wx, wy);
+      vals[r * (cols + 1) + c] = isFinite(v) ? v : NaN;
+    }
+  }
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth   = 2 * devicePixelRatio;
+  ctx.lineJoin    = 'round';
+  ctx.lineCap     = 'round';
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const v00 = vals[ r      * (cols + 1) +  c     ];
+      const v10 = vals[ r      * (cols + 1) + (c + 1)];
+      const v01 = vals[(r + 1) * (cols + 1) +  c     ];
+      const v11 = vals[(r + 1) * (cols + 1) + (c + 1)];
+      if (isNaN(v00) || isNaN(v10) || isNaN(v01) || isNaN(v11)) continue;
+
+      const pts = [];
+      if ((v00 >= 0) !== (v10 >= 0)) {
+        const t = v00 / (v00 - v10);
+        pts.push([(c + t) * cellSize, r * cellSize]);
+      }
+      if ((v01 >= 0) !== (v11 >= 0)) {
+        const t = v01 / (v01 - v11);
+        pts.push([(c + t) * cellSize, (r + 1) * cellSize]);
+      }
+      if ((v00 >= 0) !== (v01 >= 0)) {
+        const t = v00 / (v00 - v01);
+        pts.push([c * cellSize, (r + t) * cellSize]);
+      }
+      if ((v10 >= 0) !== (v11 >= 0)) {
+        const t = v10 / (v10 - v11);
+        pts.push([(c + 1) * cellSize, (r + t) * cellSize]);
+      }
+
+      if (pts.length >= 2) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        ctx.lineTo(pts[1][0], pts[1][1]);
+        ctx.stroke();
+      }
+      if (pts.length === 4) {
+        ctx.beginPath();
+        ctx.moveTo(pts[2][0], pts[2][1]);
+        ctx.lineTo(pts[3][0], pts[3][1]);
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+
+// ════════════════════════════════════════════════
+// View controls
+// ════════════════════════════════════════════════
+function updateRange() {
+  view.xMin = parseFloat(document.getElementById('xMin').value) || -10;
+  view.xMax = parseFloat(document.getElementById('xMax').value) ||  10;
+  view.yMin = parseFloat(document.getElementById('yMin').value) || -10;
+  view.yMax = parseFloat(document.getElementById('yMax').value) ||  10;
+  drawGraph();
+}
+
+function syncRange() {
+  document.getElementById('xMin').value = +view.xMin.toPrecision(4);
+  document.getElementById('xMax').value = +view.xMax.toPrecision(4);
+  document.getElementById('yMin').value = +view.yMin.toPrecision(4);
+  document.getElementById('yMax').value = +view.yMax.toPrecision(4);
+}
+
+function resetView() {
+  view = { xMin: -10, xMax: 10, yMin: -10, yMax: 10 };
+  syncRange();
+  drawGraph();
+}
+
+function zoom(f) {
+  const cx = (view.xMin + view.xMax) / 2;
+  const cy = (view.yMin + view.yMax) / 2;
+  const rx = (view.xMax - view.xMin) / 2 * f;
+  const ry = (view.yMax - view.yMin) / 2 * f;
+  view = { xMin: cx - rx, xMax: cx + rx, yMin: cy - ry, yMax: cy + ry };
+  syncRange();
+  drawGraph();
+}
+
+
+// ════════════════════════════════════════════════
+// Mouse / wheel events
+// ════════════════════════════════════════════════
+const wrap = document.getElementById('canvasWrap');
+
+// origin drag state
+let isDraggingOrigin = false;
+let originDragStart  = null;  // { x, y } in canvas pixels
+let originViewStart  = null;  // snapshot of view when drag began
+
+// How close (in canvas px) the cursor must be to the origin to grab it
+const ORIGIN_HIT = 14;
+
+function originCanvasPos() {
+  const [cx, cy] = toCanvas(0, 0);
+  return { cx, cy };
+}
+
+function nearOrigin(clientX, clientY) {
+  const rect    = canvas.getBoundingClientRect();
+  const dpr     = devicePixelRatio;
+  const mx      = (clientX - rect.left) * dpr;
+  const my      = (clientY - rect.top)  * dpr;
+  const { cx, cy } = originCanvasPos();
+  return Math.hypot(mx - cx, my - cy) < ORIGIN_HIT * dpr;
+}
+
+// Draw a draggable handle at the origin
+function drawOriginHandle() {
+  const { cx, cy } = originCanvasPos();
+  const dpr = devicePixelRatio;
+  const r   = 6 * dpr;
+
+  // outer ring
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.strokeStyle = isDraggingOrigin ? '#fff' : '#5b8cff';
+  ctx.lineWidth   = 2 * dpr;
+  ctx.stroke();
+
+  // inner fill
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.45, 0, Math.PI * 2);
+  ctx.fillStyle = isDraggingOrigin ? '#fff' : '#5b8cff';
+  ctx.fill();
+
+  // crosshair tick marks
+  const t = 10 * dpr;
+  ctx.strokeStyle = isDraggingOrigin ? '#fff' : '#5b8cff';
+  ctx.lineWidth   = 1.5 * dpr;
+  [[-t,0,t,0],[0,-t,0,t]].forEach(([x1,y1,x2,y2]) => {
+    ctx.beginPath();
+    ctx.moveTo(cx + x1, cy + y1);
+    ctx.lineTo(cx + x2, cy + y2);
+    ctx.stroke();
+  });
+}
+
+wrap.addEventListener('mousemove', e => {
+  const rect      = canvas.getBoundingClientRect();
+  const dpr       = devicePixelRatio;
+  const mx        = (e.clientX - rect.left) * dpr;
+  const my        = (e.clientY - rect.top)  * dpr;
+  const [wx, wy]  = toWorld(mx, my);
+  document.getElementById('coordDisplay').textContent =
+    `x: ${wx.toFixed(3)},  y: ${wy.toFixed(3)}`;
+
+  // ── origin drag ──
+  if (isDraggingOrigin && originDragStart) {
+    const ddx = (e.clientX - originDragStart.x) * dpr;
+    const ddy = (e.clientY - originDragStart.y) * dpr;
+    const W   = canvas.width;
+    const H   = canvas.height;
+    const scX = (originViewStart.xMax - originViewStart.xMin) / W;
+    const scY = (originViewStart.yMax - originViewStart.yMin) / H;
+    // moving origin right  → shift view left  → xMin/xMax decrease
+    view.xMin = originViewStart.xMin - ddx * scX;
+    view.xMax = originViewStart.xMax - ddx * scX;
+    view.yMin = originViewStart.yMin + ddy * scY;
+    view.yMax = originViewStart.yMax + ddy * scY;
+    syncRange();
+    drawGraph();
+    return;
+  }
+
+  // ── canvas pan drag ──
+  if (isDragging && dragStart) {
+    const ddx  = (e.clientX - dragStart.x) * dpr;
+    const ddy  = (e.clientY - dragStart.y) * dpr;
+    const W    = canvas.width;
+    const H    = canvas.height;
+    const scX  = (viewStart.xMax - viewStart.xMin) / W;
+    const scY  = (viewStart.yMax - viewStart.yMin) / H;
+    view.xMin  = viewStart.xMin - ddx * scX;
+    view.xMax  = viewStart.xMax - ddx * scX;
+    view.yMin  = viewStart.yMin + ddy * scY;
+    view.yMax  = viewStart.yMax + ddy * scY;
+    syncRange();
+    drawGraph();
+    return;
+  }
+
+  // ── cursor hint when hovering over origin ──
+  if (nearOrigin(e.clientX, e.clientY)) {
+    wrap.style.cursor = 'crosshair';
+  } else {
+    wrap.style.cursor = 'grab';
+  }
+});
+
+wrap.addEventListener('mousedown', e => {
+  if (e.target.tagName === 'BUTTON') return;
+
+  if (nearOrigin(e.clientX, e.clientY)) {
+    // grab origin
+    isDraggingOrigin = true;
+    originDragStart  = { x: e.clientX, y: e.clientY };
+    originViewStart  = { ...view };
+    wrap.style.cursor = 'none';
+  } else {
+    // pan canvas
+    isDragging        = true;
+    dragStart         = { x: e.clientX, y: e.clientY };
+    viewStart         = { ...view };
+    wrap.style.cursor = 'grabbing';
+  }
+});
+
+wrap.addEventListener('mouseup', () => {
+  isDragging       = false;
+  isDraggingOrigin = false;
+  wrap.style.cursor = 'grab';
+});
+
+wrap.addEventListener('mouseleave', () => {
+  isDragging       = false;
+  isDraggingOrigin = false;
+  wrap.style.cursor = 'grab';
+});
+
+wrap.addEventListener('wheel', e => {
+  e.preventDefault();
+  const f          = e.deltaY > 0 ? 1.15 : 0.87;
+  const rect       = canvas.getBoundingClientRect();
+  const dpr        = devicePixelRatio;
+  const [wx, wy]   = toWorld((e.clientX - rect.left) * dpr, (e.clientY - rect.top) * dpr);
+  view.xMin = wx + (view.xMin - wx) * f;
+  view.xMax = wx + (view.xMax - wx) * f;
+  view.yMin = wy + (view.yMin - wy) * f;
+  view.yMax = wy + (view.yMax - wy) * f;
+  syncRange();
+  drawGraph();
+}, { passive: false });
+
+// Touch support (single finger pan, two-finger pinch-zoom)
+let lastTouches = null;
+
+wrap.addEventListener('touchstart', e => {
+  e.preventDefault();
+  lastTouches = e.touches;
+  if (e.touches.length === 1) {
+    const t = e.touches[0];
+    if (nearOrigin(t.clientX, t.clientY)) {
+      isDraggingOrigin = true;
+      originDragStart  = { x: t.clientX, y: t.clientY };
+      originViewStart  = { ...view };
+    } else {
+      isDragging = true;
+      dragStart  = { x: t.clientX, y: t.clientY };
+      viewStart  = { ...view };
+    }
+  }
+}, { passive: false });
+
+wrap.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const dpr = devicePixelRatio;
+
+  if (e.touches.length === 1) {
+    const t = e.touches[0];
+
+    if (isDraggingOrigin && originDragStart) {
+      const ddx = (t.clientX - originDragStart.x) * dpr;
+      const ddy = (t.clientY - originDragStart.y) * dpr;
+      const W   = canvas.width;
+      const H   = canvas.height;
+      const scX = (originViewStart.xMax - originViewStart.xMin) / W;
+      const scY = (originViewStart.yMax - originViewStart.yMin) / H;
+      view.xMin = originViewStart.xMin - ddx * scX;
+      view.xMax = originViewStart.xMax - ddx * scX;
+      view.yMin = originViewStart.yMin + ddy * scY;
+      view.yMax = originViewStart.yMax + ddy * scY;
+    } else if (isDragging && dragStart) {
+      const ddx = (t.clientX - dragStart.x) * dpr;
+      const ddy = (t.clientY - dragStart.y) * dpr;
+      const W   = canvas.width;
+      const H   = canvas.height;
+      const scX = (viewStart.xMax - viewStart.xMin) / W;
+      const scY = (viewStart.yMax - viewStart.yMin) / H;
+      view.xMin = viewStart.xMin - ddx * scX;
+      view.xMax = viewStart.xMax - ddx * scX;
+      view.yMin = viewStart.yMin + ddy * scY;
+      view.yMax = viewStart.yMax + ddy * scY;
+    }
+    syncRange();
+    drawGraph();
+
+  } else if (e.touches.length === 2 && lastTouches && lastTouches.length === 2) {
+    // pinch zoom
+    const t1 = e.touches[0], t2 = e.touches[1];
+    const p1 = lastTouches[0], p2 = lastTouches[1];
+    const prevDist = Math.hypot(p2.clientX - p1.clientX, p2.clientY - p1.clientY);
+    const currDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+    if (prevDist > 0) {
+      const f    = prevDist / currDist;
+      const rect = canvas.getBoundingClientRect();
+      const midX = ((t1.clientX + t2.clientX) / 2 - rect.left) * dpr;
+      const midY = ((t1.clientY + t2.clientY) / 2 - rect.top)  * dpr;
+      const [wx, wy] = toWorld(midX, midY);
+      view.xMin = wx + (view.xMin - wx) * f;
+      view.xMax = wx + (view.xMax - wx) * f;
+      view.yMin = wy + (view.yMin - wy) * f;
+      view.yMax = wy + (view.yMax - wy) * f;
+      syncRange();
+      drawGraph();
+    }
+  }
+  lastTouches = e.touches;
+}, { passive: false });
+
+wrap.addEventListener('touchend', () => {
+  isDragging       = false;
+  isDraggingOrigin = false;
+  lastTouches      = null;
+});
+
+
+// ════════════════════════════════════════════════
+// Point-fit mode
+// ════════════════════════════════════════════════
+
+// ── UI helpers ──
+function selectFitType(type, btn) {
+  fitType = type;
+  document.querySelectorAll('.pts-fit-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+let ptRowCounter = 0;
+
+function addPtRow(xVal = '', yVal = '') {
+  const tbody = document.getElementById('ptsTableBody');
+  const rowId = ptRowCounter++;
+  const rowIdx = tbody.rows.length + 1;
+  const tr = document.createElement('tr');
+  tr.dataset.rid = rowId;
+  tr.innerHTML = `
+    <td style="color:var(--muted);font-size:10px;">${rowIdx}</td>
+    <td><input type="number" step="any" class="pt-x" value="${xVal}" placeholder="0"></td>
+    <td><input type="number" step="any" class="pt-y" value="${yVal}" placeholder="0"></td>
+    <td><button class="del-row-btn" onclick="delPtRow(this)">✕</button></td>
+  `;
+  tbody.appendChild(tr);
+  refreshRowNums();
+}
+
+function delPtRow(btn) {
+  btn.closest('tr').remove();
+  refreshRowNums();
+}
+
+function refreshRowNums() {
+  const tbody = document.getElementById('ptsTableBody');
+  Array.from(tbody.rows).forEach((tr, i) => {
+    tr.cells[0].textContent = i + 1;
+  });
+}
+
+function getPoints() {
+  const tbody = document.getElementById('ptsTableBody');
+  const pts = [];
+  for (const tr of tbody.rows) {
+    const x = parseFloat(tr.querySelector('.pt-x').value);
+    const y = parseFloat(tr.querySelector('.pt-y').value);
+    if (!isNaN(x) && !isNaN(y)) pts.push([x, y]);
+  }
+  return pts;
+}
+
+// ── Least-squares matrix solver (Gauss elimination) ──
+function solveLS(A, b) {
+  // A is n×m, b is n×1, returns least-squares solution x of A*x=b
+  // Build A^T * A and A^T * b
+  const m = A[0].length;
+  const n = A.length;
+  const AtA = Array.from({ length: m }, () => new Array(m).fill(0));
+  const Atb = new Array(m).fill(0);
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < m; j++) {
+      Atb[j] += A[i][j] * b[i];
+      for (let k = 0; k < m; k++) {
+        AtA[j][k] += A[i][j] * A[i][k];
+      }
+    }
+  }
+  // Augmented matrix
+  const M = AtA.map((row, i) => [...row, Atb[i]]);
+  // Forward elimination with partial pivoting
+  for (let col = 0; col < m; col++) {
+    let maxRow = col;
+    for (let r = col + 1; r < m; r++) {
+      if (Math.abs(M[r][col]) > Math.abs(M[maxRow][col])) maxRow = r;
+    }
+    [M[col], M[maxRow]] = [M[maxRow], M[col]];
+    if (Math.abs(M[col][col]) < 1e-12) continue;
+    for (let r = col + 1; r < m; r++) {
+      const f = M[r][col] / M[col][col];
+      for (let k = col; k <= m; k++) M[r][k] -= f * M[col][k];
+    }
+  }
+  // Back substitution
+  const x = new Array(m).fill(0);
+  for (let i = m - 1; i >= 0; i--) {
+    let sum = M[i][m];
+    for (let j = i + 1; j < m; j++) sum -= M[i][j] * x[j];
+    x[i] = Math.abs(M[i][i]) < 1e-12 ? 0 : sum / M[i][i];
+  }
+  return x;
+}
+
+// ── Fit residual (sum of squared errors) ──
+function residual(pts, fn) {
+  return pts.reduce((s, [x, y]) => s + (fn(x) - y) ** 2, 0);
+}
+
+// ── Individual fit functions ──
+function fitLine(pts) {
+  // y = a*x + b
+  const A = pts.map(([x]) => [x, 1]);
+  const b = pts.map(([, y]) => y);
+  const [a, c] = solveLS(A, b);
+  const r = +a.toFixed(6), s = +c.toFixed(6);
+  const eq    = `${r}*x + (${s})`;
+  const latex = `y = ${r}x ${s >= 0 ? '+' : '−'} ${Math.abs(s)}`;
+  return { eq, latex, implicit: false, res: residual(pts, x => r * x + s) };
+}
+
+function fitPoly2(pts) {
+  // y = a*x^2 + b*x + c
+  const A = pts.map(([x]) => [x * x, x, 1]);
+  const b = pts.map(([, y]) => y);
+  const [a, bv, c] = solveLS(A, b);
+  const ra = +a.toFixed(6), rb = +bv.toFixed(6), rc = +c.toFixed(6);
+  const eq    = `${ra}*x^2 + ${rb}*x + (${rc})`;
+  const latex = `y = ${ra}x² ${rb >= 0 ? '+' : '−'} ${Math.abs(rb)}x ${rc >= 0 ? '+' : '−'} ${Math.abs(rc)}`;
+  return { eq, latex, implicit: false, res: residual(pts, x => ra * x * x + rb * x + rc) };
+}
+
+function fitPoly3(pts) {
+  // y = a*x^3 + b*x^2 + c*x + d
+  const A = pts.map(([x]) => [x ** 3, x * x, x, 1]);
+  const b = pts.map(([, y]) => y);
+  const [a, bv, cv, d] = solveLS(A, b);
+  const ra = +a.toFixed(5), rb = +bv.toFixed(5), rc = +cv.toFixed(5), rd = +d.toFixed(5);
+  const sign = v => v >= 0 ? '+' : '−';
+  const eq    = `${ra}*x^3 + ${rb}*x^2 + ${rc}*x + (${rd})`;
+  const latex = `y = ${ra}x³ ${sign(rb)} ${Math.abs(rb)}x² ${sign(rc)} ${Math.abs(rc)}x ${sign(rd)} ${Math.abs(rd)}`;
+  return { eq, latex, implicit: false, res: residual(pts, x => ra*x**3 + rb*x**2 + rc*x + rd) };
+}
+
+function fitCircle(pts) {
+  // x^2 + y^2 + Dx + Ey + F = 0  →  least squares on D,E,F
+  // rearranged: Dx + Ey + F = -(x^2+y^2)
+  const A = pts.map(([x, y]) => [x, y, 1]);
+  const b = pts.map(([x, y]) => -(x * x + y * y));
+  const [D, E, F] = solveLS(A, b);
+  const cx  = -D / 2;
+  const cy  = -E / 2;
+  const r2  = cx * cx + cy * cy - F;
+  if (r2 <= 0) throw new Error('點無法形成有效的圓');
+  const rcx = +cx.toFixed(5), rcy = +cy.toFixed(5), rr2 = +r2.toFixed(5);
+  const eq    = `(x-(${rcx}))^2+(y-(${rcy}))^2=${rr2}`;
+  const latex = `(x${fmt(-rcx)})² + (y${fmt(-rcy)})² = ${fmt4(rr2)}`;
+  // residual as distance from circle
+  const r = Math.sqrt(r2);
+  const res = pts.reduce((s, [x, y]) => s + (Math.sqrt((x-cx)**2+(y-cy)**2) - r)**2, 0);
+  return { eq, latex, implicit: true, res };
+}
+
+function fitConic(pts) {
+  // General conic: Ax²+Bxy+Cy²+Dx+Ey+F=0, fix F=1 or use SVD-style
+  // Use least-squares: Ax²+Bxy+Cy²+Dx+Ey = -1  (F=1)
+  if (pts.length < 5) throw new Error('圓錐曲線需要至少 5 個點');
+  const A = pts.map(([x, y]) => [x*x, x*y, y*y, x, y]);
+  const b = pts.map(() => -1);
+  const [a, bv, c, d, e] = solveLS(A, b);
+  const ra = +a.toFixed(6), rb = +bv.toFixed(6), rc = +c.toFixed(6);
+  const rd = +d.toFixed(6), re = +e.toFixed(6);
+  // classify by discriminant B²-4AC
+  const disc = rb * rb - 4 * ra * rc;
+  let typeName = '圓錐曲線';
+  if (Math.abs(disc) < 1e-4)      typeName = '拋物線';
+  else if (disc < 0)               typeName = '橢圓';
+  else                             typeName = '雙曲線';
+
+  const eq = `(${ra})*x^2+(${rb})*x*y+(${rc})*y^2+(${rd})*x+(${re})*y+1=0`;
+  const s  = v => v >= 0 ? '+' : '−';
+  const latex = [
+    `${ra}x²`,
+    `${s(rb)} ${Math.abs(rb)}xy`,
+    `${s(rc)} ${Math.abs(rc)}y²`,
+    `${s(rd)} ${Math.abs(rd)}x`,
+    `${s(re)} ${Math.abs(re)}y + 1 = 0`,
+    `[${typeName}]`,
+  ].join(' ');
+  const res = pts.reduce((s, [x, y]) =>
+    s + (ra*x*x + rb*x*y + rc*y*y + rd*x + re*y + 1) ** 2, 0);
+  return { eq, latex, implicit: true, res, typeName };
+}
+
+// ── Auto-detect best fit ──
+function fitAuto(pts) {
+  const candidates = [];
+  try { candidates.push({ ...fitLine(pts),   name: '直線'   }); } catch(e) {}
+  try { candidates.push({ ...fitPoly2(pts),  name: '二次曲線' }); } catch(e) {}
+  try { candidates.push({ ...fitCircle(pts), name: '圓'     }); } catch(e) {}
+  if (pts.length >= 5) {
+    try { candidates.push({ ...fitConic(pts), name: '圓錐曲線' }); } catch(e) {}
+  }
+  if (candidates.length === 0) throw new Error('無法自動擬合');
+
+  // Normalise residuals by number of points and pick best
+  candidates.sort((a, b) => a.res - b.res);
+  const best = candidates[0];
+  best.latex = `[${best.name}] ${best.latex}`;
+  return best;
+}
+
+// ── Run fit ──
+function runFit() {
+  const res = document.getElementById('ptsResult');
+  try {
+    const pts = getPoints();
+    if (pts.length < 2) throw new Error('請至少輸入 2 個點');
+
+    let result;
+    switch (fitType) {
+      case 'line':   result = fitLine(pts);   break;
+      case 'poly2':  result = fitPoly2(pts);  break;
+      case 'poly3':  result = fitPoly3(pts);  break;
+      case 'circle': result = fitCircle(pts); break;
+      case 'conic':  result = fitConic(pts);  break;
+      default:       result = fitAuto(pts);   break;
+    }
+
+    res.className = 'pts-result';
+    res.innerHTML = prettyHTML(result.latex)
+      + `<br><span style="color:var(--muted);font-size:10px;">殘差 ${result.res.toExponential(3)}</span>`;
+
+    const id    = fitCounter++;
+    const color = COLORS[(equations.length + geoItems.length + fitItems.length) % COLORS.length];
+    fitItems.push({ id, eq: result.eq, latex: result.latex, color, implicit: result.implicit, pts: [...pts] });
+    renderFitList();
+    drawGraph();
+  } catch (e) {
+    res.className   = 'pts-result err';
+    res.textContent = '⚠ ' + e.message;
+  }
+}
+
+// ── Render fit list ──
+function renderFitList() {
+  const list = document.getElementById('ptsList');
+  list.innerHTML = '';
+
+  if (fitItems.length === 0) {
+    list.innerHTML = '<div style="font-size:11px; color:var(--muted); padding:4px 0">尚未擬合任何曲線</div>';
+    return;
+  }
+
+  fitItems.forEach(item => {
+    const div = document.createElement('div');
+    div.className = 'geo-item';
+    div.innerHTML = `
+      <div class="geo-item-dot" style="background:${item.color}"></div>
+      <div class="geo-item-eq">${prettyHTML(item.latex)}</div>
+      <button class="geo-item-copy" data-eq="${item.eq.replace(/"/g,'&quot;')}" title="複製到方程式欄">→eq</button>
+      <button class="geo-item-del"  data-id="${item.id}">✕</button>
+    `;
+    list.appendChild(div);
+  });
+
+  document.querySelectorAll('#ptsList .geo-item-copy').forEach(btn => {
+    btn.addEventListener('click', e => {
+      const eq = e.target.dataset.eq;
+      addEquation(eq);
+      switchMode('eq', document.querySelector('.mode-tab'));
+    });
+  });
+
+  document.querySelectorAll('#ptsList .geo-item-del').forEach(btn => {
+    btn.addEventListener('click', e => {
+      const id = +e.target.dataset.id;
+      fitItems = fitItems.filter(f => f.id !== id);
+      renderFitList();
+      drawGraph();
+    });
+  });
+}
+
+// ── Draw point dots on canvas ──
+function drawFitPoints() {
+  if (currentMode !== 'pts') return;
+  const pts = getPoints();
+  const dpr = devicePixelRatio;
+  pts.forEach(([x, y]) => {
+    const [cx, cy] = toCanvas(x, y);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4 * dpr, 0, Math.PI * 2);
+    ctx.fillStyle = '#43e97b';
+    ctx.fill();
+    ctx.strokeStyle = '#0d0f14';
+    ctx.lineWidth = 1.5 * dpr;
+    ctx.stroke();
+  });
+
+  // also draw dots for all saved fit items
+  fitItems.forEach(item => {
+    item.pts.forEach(([x, y]) => {
+      const [cx, cy] = toCanvas(x, y);
+      ctx.beginPath();
+      ctx.arc(cx, cy, 3 * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = item.color;
+      ctx.fill();
+    });
+  });
+}
+
+
+// ════════════════════════════════════════════════
+// Init
+// ════════════════════════════════════════════════
+initSymbols();
+selectGeoType('parabola', document.querySelector('.geo-type-tab'));
+renderGeoList();
+renderFitList();
+// Add default empty rows for point-fit table
+addPtRow(); addPtRow(); addPtRow();
+addEquation('sin(x)');
+resize();
+window.addEventListener('resize', resize);
+</script>
+</body>
+</html>
